@@ -13,18 +13,19 @@ NINA_SOURCE_DIR = 'data/source'
 NINA_EXPERIMENTAL_HARMONIZATION = 'true'
 # 2 GB machine: a harmonized query takes up to ~1 GB, so the archive database gets less.
 NINA_DUCKDB_MEMORY_LIMIT = '768MB'
-NINA_PREWARM = 'true'
+# No background planet queries on every wake-up; they run only when someone asks for them.
+NINA_PREWARM = 'false'
 NINA_ANALYST_MODEL = 'claude-haiku-5-5'
 NINA_ANALYST_EFFORT = 'medium'
 
 [http_service]
 internal_port = 8000
 force_https = true
-# Always on: the first boot copies ~3.4 GB to the volume before listening, and a stop in the middle restarts the
-# copy; it also keeps the planet view warm during the evaluation (~$14/month). To save money afterwards: 'stop' and 0.
-auto_stop_machines = 'off'
+# On demand: stops after a few idle minutes (CPU and RAM are freed) and starts on the next request.
+# The volume and the stopped machine's disk are still billed.
+auto_stop_machines = 'stop'
 auto_start_machines = true
-min_machines_running = 1
+min_machines_running = 0
 processes = ['app']
 
 [mounts]
