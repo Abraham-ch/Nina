@@ -28,6 +28,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.background import BackgroundTask
 
+from . import coverage
 from .config import DATA, ROOT, SOURCE
 
 ARTIFACTS = SOURCE / "harmonized"
@@ -225,6 +226,7 @@ def readiness():
         manifest = load_json(review)
         return {
             **manifest,
+            "limited_coverage": coverage.limited(),
             "available": experimental_enabled(),
             "activation_required": not experimental_enabled(),
         }
@@ -351,6 +353,8 @@ def countries_path():
 
 
 def selected_countries(selection):
+    if not coverage.covers(selection.country, selection.geometry):
+        raise HTTPException(422, coverage.MESSAGE)
     path = countries_path()
     shapes = country_shapes(str(path), path.stat().st_mtime_ns)
     if selection.country != "world":
@@ -382,8 +386,8 @@ def selection_database(selection, folder):
 def open_selection_database(selection, folder):
     connection = duckdb.connect()
     try:
-        connection.execute("SET memory_limit='1GB'")
-        connection.execute("SET threads=2")
+        connection.execute("SET memory_limit=?", [os.getenv("NINA_QUERY_MEMORY_LIMIT", "1GB")])
+        connection.execute("SET threads=?", [int(os.getenv("NINA_DUCKDB_THREADS", "2"))])
         scratch = DATA / "query-cache"
         scratch.mkdir(parents=True, exist_ok=True)
         connection.execute("SET temp_directory='" + str(scratch).replace("'", "''") + "'")

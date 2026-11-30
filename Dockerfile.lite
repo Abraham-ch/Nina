@@ -1,0 +1,25 @@
+# Free hosting (Render or any Docker host with 512 MB and no disk): Peru, Chile and the Chilecito test case.
+# The data is not in git: scripts/build_lite.py builds it and it is published as a GitHub release asset.
+FROM node:22-alpine AS web
+WORKDIR /web
+COPY web/package*.json ./
+RUN npm ci --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+FROM python:3.14-slim
+WORKDIR /app
+COPY requirements.lock.txt ./
+RUN pip install --no-cache-dir -r requirements.lock.txt
+ARG DATA_URL=https://github.com/Abraham-ch/Nina/releases/download/lite-data-v1/nina-lite-data.tar.gz
+ARG DATA_SHA256=61dbd79fd453d4be2474125be665cb495782574e03492ed06a23947f761c5479
+RUN python -c "import sys,urllib.request; urllib.request.urlretrieve(sys.argv[1], '/tmp/data.tar.gz')" "$DATA_URL" \
+    && echo "$DATA_SHA256  /tmp/data.tar.gz" | sha256sum -c - \
+    && mkdir -p data && tar -xzf /tmp/data.tar.gz -C data && rm /tmp/data.tar.gz
+COPY nina/ ./nina/
+COPY --from=web /web/dist ./web/dist
+ENV PYTHONUNBUFFERED=1 NINA_DATA_DIR=data NINA_SOURCE_DIR=data/source NINA_EXPERIMENTAL_HARMONIZATION=true \
+    NINA_LIMITED_COVERAGE=true NINA_PREWARM=false NINA_DUCKDB_MEMORY_LIMIT=128MB NINA_QUERY_MEMORY_LIMIT=192MB \
+    NINA_DUCKDB_THREADS=1 MALLOC_ARENA_MAX=2
+EXPOSE 8000
+CMD ["sh","-c","exec python -m uvicorn nina.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]

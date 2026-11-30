@@ -221,6 +221,8 @@ export type Readiness = {
   scientifically_validated?: boolean
   unit?: string
   as_of_date?: string
+  /** Free hosting: only Peru, Chile and the Chilecito test case (nina/coverage.py). */
+  limited_coverage?: boolean
 }
 export type HarmonizedMonth = {
   year: number

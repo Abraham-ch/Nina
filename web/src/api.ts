@@ -21,9 +21,14 @@ export async function api<T>(url: string, options: RequestInit = {}): Promise<T>
     let message = tr('The request could not be completed', 'No se pudo completar la consulta')
     try {
       const body = await response.json()
-      message = typeof body.detail === 'string' ? body.detail : JSON.stringify(body.detail)
-    } catch {
-      /* non-JSON error body: keep the generic message */
+      message = Array.isArray(body.detail)
+        ? body.detail.map((e: { msg: string }) => e.msg.replace('Value error, ', '')).join(' ')
+        : typeof body.detail === 'string'
+          ? body.detail
+          : JSON.stringify(body.detail)
+    } catch (e) {
+      // Cancelled while reading the error body: not a failure. Otherwise it is non-JSON: keep the generic message.
+      if (e instanceof Error && e.name === 'AbortError') throw e
     }
     throw new Error(message)
   }

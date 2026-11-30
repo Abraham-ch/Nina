@@ -186,6 +186,7 @@ export default function App() {
     [harmonized, setHarmonized] = useState<HarmonizedAnalysis | null>(null),
     [observer, setObserver] = useState('')
   const isHarmonized = selection.source === HARMONIZED
+  const limited = !!readiness?.limited_coverage
   function change(patch: Partial<Selection>) {
     setSelection((previous) => ({ ...previous, ...patch }))
     setInspected(null)
@@ -241,6 +242,14 @@ export default function App() {
     const country = places.features.find((p) => p.properties.id === placeId.slice(8))
     if (country) setSelection((s) => ({ ...s, geometry: country.geometry }))
   }, [places])
+  // A shared link may ask for the planet or another country, which the free version does not serve.
+  useEffect(() => {
+    if (!limited || !places) return
+    const chile = places.features.find((p) => p.properties.name === 'Chile')
+    const otherCountry =
+      placeId.startsWith('country:') && placeId !== `country:${chile?.properties.id}`
+    if (selection.scope === 'world' || otherCountry) choosePlace('PER')
+  }, [limited, places, placeId, selection.scope])
   const dataRevision = status?.batches.map((b) => b.id).join(',')
   // The first revision to arrive (/status takes ~1.3 s) is the data the first analysis already reads:
   // only a later change restarts it, so the opening request is not aborted and sent again.
@@ -655,6 +664,18 @@ export default function App() {
     }
   }
   // A harmonized month of Peru (or one of its regions) with a clear record, good for the calendar and the report.
+  function suggestChile() {
+    const chile = places?.features.find((p) => p.properties.name === 'Chile')
+    if (!chile) return
+    choosePlace(`country:${chile.properties.id}`)
+    change({
+      ...(readiness?.available ? { source: HARMONIZED, platform: 'all' } : {}),
+      year_start: 2002,
+      year_end: 2025,
+      selected_year: 2023,
+      selected_month: 2,
+    })
+  }
   function suggestPeru(regionName?: string) {
     const region = regionName
       ? regions?.geojson.features.find((f) => f.properties.name === regionName)
@@ -852,6 +873,17 @@ export default function App() {
           </button>
         </div>
       </header>
+      {limited && (
+        <p className="coverage-notice" role="note">
+          <Info size={15} />
+          <span>
+            {tr(
+              'Free version: only Peru, Chile and the Chilecito test case. Worldwide data is not available because of hosting costs. Accounts are temporary: they are erased when the server restarts.',
+              'Versión gratuita: solo Perú, Chile y el caso de prueba de Chilecito. Los datos mundiales no están disponibles por los costos de alojamiento. Las cuentas son temporales: se borran cuando el servidor se reinicia.',
+            )}
+          </span>
+        </p>
+      )}
       <div
         className="selection-bar"
         aria-label={tr('Shared investigation context', 'Contexto compartido de la investigación')}
@@ -864,7 +896,11 @@ export default function App() {
             value={placeId}
             onChange={(e) => choosePlace(e.target.value)}
           >
-            <option value="world">{tr('The planet', 'El planeta')}</option>
+            <option value="world" disabled={limited}>
+              {limited
+                ? tr('The planet · not available', 'El planeta · no disponible')
+                : tr('The planet', 'El planeta')}
+            </option>
             <option value="PER">
               {tr('Peru · historical archive', 'Perú · archivo histórico')}
             </option>
@@ -881,7 +917,9 @@ export default function App() {
               label={tr('Countries · reference cartography', 'Países · cartografía de referencia')}
             >
               {places?.features
-                .filter((p) => p.properties.name !== 'Peru')
+                .filter((p) =>
+                  limited ? p.properties.name === 'Chile' : p.properties.name !== 'Peru',
+                )
                 .sort((a, b) =>
                   translatedName(a.properties.name).localeCompare(
                     translatedName(b.properties.name),
@@ -1037,7 +1075,9 @@ export default function App() {
                   drawing={drawing}
                   onDrawing={setDrawing}
                   onGeometry={applyGeometry}
-                  onClear={placeId === 'custom' ? () => choosePlace('world') : undefined}
+                  onClear={
+                    placeId === 'custom' ? () => choosePlace(limited ? 'PER' : 'world') : undefined
+                  }
                   onInspect={setInspected}
                   flat={flat}
                   onFlat={setFlat}
@@ -1047,7 +1087,9 @@ export default function App() {
               {intro && tab === 'atlas' ? (
                 <div className="atlas-intro">
                   <span className="map-kicker">
-                    {tr('Global archive', 'Archivo mundial')} · 2025–2026
+                    {limited
+                      ? tr('Peru and Chile', 'Perú y Chile')
+                      : tr('Global archive', 'Archivo mundial') + ' · 2025–2026'}
                   </span>
                   <h1>
                     {tr('One story.', 'Una historia.')}
@@ -1066,11 +1108,13 @@ export default function App() {
                   <button
                     className="button sand"
                     onClick={() => {
-                      choosePlace('world')
+                      choosePlace(limited ? 'PER' : 'world')
                       setTab('calendar')
                     }}
                   >
-                    {tr('Explore the planet', 'Explorar el planeta')}
+                    {limited
+                      ? tr('Explore Peru', 'Explorar Perú')
+                      : tr('Explore the planet', 'Explorar el planeta')}
                     <ArrowRight size={17} />
                   </button>
                   <button className="intro-secondary" onClick={startTour}>
@@ -1594,10 +1638,15 @@ export default function App() {
             </button>
             <strong>{tr('Try these selections', 'Prueba estas selecciones')}</strong>
             <p>
-              {tr(
-                'Why these? Most of the planet only has recent data, from November 2025 to November 2026, so there is no history to compare with. Peru, Argentina and the other countries of the harmonized record go back to 2002: the calendar can set each month against its past years and the technical report has a full history to work with.',
-                '¿Por qué estas? La mayor parte del planeta solo tiene datos recientes, de noviembre de 2025 a noviembre de 2026, así que no hay historia con qué comparar. Perú, Argentina y los demás países del registro armonizado llegan hasta 2002: el calendario puede comparar cada mes con sus años anteriores y el reporte técnico cuenta con toda esa historia.',
-              )}
+              {limited
+                ? tr(
+                    'Why these? They have harmonized data since 2002: the calendar can set each month against its past years and the technical report has a history to work with.',
+                    '¿Por qué estas? Tienen datos armonizados desde 2002: el calendario puede comparar cada mes con sus años anteriores y el reporte técnico cuenta con esa historia.',
+                  )
+                : tr(
+                    'Why these? Most of the planet only has recent data, from November 2025 to November 2026, so there is no history to compare with. Peru, Argentina and the other countries of the harmonized record go back to 2002: the calendar can set each month against its past years and the technical report has a full history to work with.',
+                    '¿Por qué estas? La mayor parte del planeta solo tiene datos recientes, de noviembre de 2025 a noviembre de 2026, así que no hay historia con qué comparar. Perú, Argentina y los demás países del registro armonizado llegan hasta 2002: el calendario puede comparar cada mes con sus años anteriores y el reporte técnico cuenta con toda esa historia.',
+                  )}
             </p>
             <button onClick={() => suggestPeru()}>
               <span>{tr('Peru · harmonized', 'Perú · armonizado')}</span>
@@ -1612,6 +1661,12 @@ export default function App() {
                   'One of the hardest-hit regions in 2024',
                   'Una de las regiones más golpeadas en 2024',
                 )}
+              </small>
+            </button>
+            <button onClick={suggestChile}>
+              <span>{tr('Chile · harmonized', 'Chile · armonizado')}</span>
+              <small>
+                {tr('February 2023, its record February', 'Febrero 2023, su febrero récord')}
               </small>
             </button>
             <button onClick={() => choosePlace('case:chilecito')}>

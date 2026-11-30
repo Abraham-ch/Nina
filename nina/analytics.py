@@ -8,6 +8,7 @@ import shapely
 from pydantic import BaseModel, Field, model_validator
 from .store import database, rows, boundaries, now, code_revision,atomic_read
 from .config import DATA
+from . import coverage as limits
 
 class Selection(BaseModel):
     scope: Literal['PER','world','custom'] = 'PER'
@@ -38,6 +39,7 @@ class Selection(BaseModel):
                 if not(-180<=w<e<=180 and -90<=s<n<=90): raise ValueError()
                 if self.scope=='PER' and not(-82<=w<e<=-68 and -19<=s<n<=1): raise ValueError()
             except Exception: raise ValueError('Invalid polygon; use WGS84 geographic coordinates')
+        if not limits.covers('Peru' if self.scope=='PER' else 'world',self.geometry): raise ValueError(limits.MESSAGE)
         return self
 
 def filters(s, start=None, end=None, source=None, platform=None):

@@ -1,0 +1,11 @@
+# Render Blueprint: free web service, no disk. Steps in docs/DEPLOY_FREE.md.
+services:
+  - type: web
+    name: nina
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: stage
+    dockerfilePath: ./Dockerfile.lite
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"

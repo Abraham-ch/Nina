@@ -19,6 +19,7 @@ from typing import Literal
 from fastapi import HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from .coverage import limited
 from .store import database, now, rows
 
 COOKIE = 'nina_session'
@@ -85,7 +86,8 @@ def register(payload: Register) -> tuple[dict, str]:
     email = payload.email.strip().lower()
     with database() as c:
         total = c.execute('SELECT count(*) FROM users').fetchone()[0]
-        if total == 0:
+        # A free host erases the database on every restart, so its first visitor must not become the administrator.
+        if total == 0 and not limited():
             role = 'admin'
         elif payload.role == 'admin':
             raise HTTPException(403, 'Solo el primer usuario se registra como administrador')
